@@ -63,12 +63,48 @@ set clipboard^=unnamed,unnamedplus
 " 256-color support
 set t_Co=256
 
+" Use the same RGB/256-color choice as tmux, including SSH without color hints.
+let g:onedark_termcolors = 256
+let s:onedark_truecolor = ($TERM_PROGRAM ==# 'iTerm.app' || $COLORTERM ==# 'truecolor' || $COLORTERM ==# '24bit')
+if !empty($TMUX) && executable('tmux')
+  let s:onedark_tmux_mode = substitute(system('tmux show-options -gqv @onedark_truecolor'), '\_s', '', 'g')
+  if v:shell_error == 0 && s:onedark_tmux_mode =~# '^[01]$'
+    let s:onedark_truecolor = str2nr(s:onedark_tmux_mode)
+  endif
+endif
+if has('termguicolors')
+  if s:onedark_truecolor
+    set termguicolors
+    " Older screen/tmux terminfo entries omit the RGB escape sequences.
+    if $TERM =~# '^\%(screen\|tmux\)' && exists('&t_8f')
+      let &t_8f = "\<Esc>[38;2;%lu;%lu;%lum"
+      let &t_8b = "\<Esc>[48;2;%lu;%lu;%lum"
+    endif
+  else
+    set notermguicolors
+  endif
+endif
+
 " reload
 autocmd! bufwritepost _vimrc source %
 autocmd! bufwritepost .vimrc source %"
 
 " plug
 set nocompatible
+" CoC: 1 enables automatic detection; 0 disables it.
+let g:enable_coc = 1
+let s:coc_active = g:enable_coc
+      \ && (has('patch-9.0.0438') || has('nvim-0.8.0'))
+      \ && executable('node')
+      \ && filereadable(expand('~/.vim/plugged/coc.nvim/autoload/coc.vim'))
+      \ && filereadable(expand('~/.vim/plugged/coc.nvim/build/index.js'))
+if s:coc_active
+  let s:coc_node_version = matchlist(system('node --version'), '^v\(\d\+\)\.\(\d\+\)\.')
+  let s:coc_active = v:shell_error == 0 && !empty(s:coc_node_version)
+        \ && (str2nr(s:coc_node_version[1]) > 16
+        \     || (str2nr(s:coc_node_version[1]) == 16 && str2nr(s:coc_node_version[2]) >= 18))
+endif
+
 call plug#begin('~/.vim/plugged')
 Plug 'NLKNguyen/papercolor-theme'
 Plug 'joshdick/onedark.vim'
@@ -89,7 +125,9 @@ Plug 'Xuyuanp/nerdtree-git-plugin'
 Plug 'majutsushi/tagbar'
 Plug 'kien/ctrlp.vim'
 Plug 'dyng/ctrlsf.vim'
-Plug 'neoclide/coc.nvim', {'branch': 'release'}
+if s:coc_active
+  Plug 'neoclide/coc.nvim', {'branch': 'release'}
+endif
 " Plug 'wakatime/vim-wakatime'
 " Plug 'davidhalter/jedi-vim'
 call plug#end()
@@ -142,6 +180,7 @@ let g:rainbow_conf = {
 \}
 
 " coc
+if s:coc_active
 " Use tab for trigger completion with characters ahead and navigate
 " NOTE: There's always complete item selected by default, you may want to enable
 " no select by `"suggest.noselect": true` in your configuration file
@@ -193,7 +232,10 @@ function! ShowDocumentation()
 endfunction
 
 " Highlight the symbol and its references when holding the cursor
-autocmd CursorHold * silent call CocActionAsync('highlight')
+augroup coc_cursor_highlight
+  autocmd!
+  autocmd CursorHold * if exists('*CocActionAsync') | silent call CocActionAsync('highlight') | endif
+augroup END
 
 " Symbol renaming
 nmap <leader>rn <Plug>(coc-rename)
@@ -288,6 +330,8 @@ nnoremap <silent><nowait> <space>k  :<C-u>CocPrev<CR>
 " Resume latest coc list
 nnoremap <silent><nowait> <space>p  :<C-u>CocListResume<CR>
 
+endif
+
 " tab keymap
 nnoremap <C-l> :tabn<cr>
 nnoremap <C-h> :tabp<cr>
@@ -316,7 +360,7 @@ nmap <Leader>w <Plug>(easymotion-overwin-w)"
 
 " tagbar \tb toggle tagbar
 nnoremap <Leader>tb :TagbarToggle<CR>
-" let g:tagbar_ctags_bin='~/.ctags/bin/ctags'
+let g:tagbar_ctags_bin='~/.ctags/bin/ctags'
 let g:tagbar_compact=1
 let g:tagbar_width=30
 let g:tagbar_right_=1
